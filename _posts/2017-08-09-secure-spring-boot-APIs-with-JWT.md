@@ -9,9 +9,9 @@ image: assets/images/jwt.png
 ---
 ### 概述
 
-[示例](https://github.com/qihaiyan/jwt-boot-auth) https://github.com/qihaiyan/jwt-boot-auth（示例代码已按本文使用的新版本更新）
+[示例](https://github.com/qihaiyan/springcamp/tree/main/spring-jwt-auth) https://github.com/qihaiyan/springcamp/tree/main/spring-jwt-auth
 
-本文最早写于 2017 年，已针对 Spring Boot 3.x/4.x + Spring Security 6/7 全面更新：安全配置改用 SecurityFilterChain 与 lambda DSL，JWT 库升级到 JJWT 0.12+，servlet 相关 API 迁移到 jakarta。
+本文已针对 Spring Boot 3.x/4.x + Spring Security 6/7 全面更新：安全配置改用 SecurityFilterChain 与 lambda DSL，JWT 库升级到 JJWT 0.12+，servlet 相关 API 迁移到 jakarta。
 
 用spring-boot开发RESTful API非常的方便，在生产环境中，对发布的API增加授权保护是非常必要的。现在我们来看如何利用JWT技术为API增加授权保护，保证只有获得授权的用户才能够访问API。
 
@@ -21,14 +21,10 @@ spring提供了一个[网页](https://start.spring.io/)可以便捷的生成spri
 
 如图：在Search for dependencies中选择H2、Web、Security、JPA，这几个依赖在我们的示例工程中会用到。
 
-<!-- more -->
-
-
-![spring-boot-starter-jwt](/images/spring-boot-starter-jwt.png)
 
 点击Generate Project按钮后，下载文件到本地。
 
-在JwtauthApplication.java中增加一个方法：
+在启动类Application.java中增加一个方法：
 
 ``` java
 @RequestMapping("/hello")
@@ -43,8 +39,8 @@ public String hello(){
 现在我们运行一下程序看看效果，打开命令行工具，执行：
 
 ``` shell
-cd jwtauth
-gradle bootRun
+cd springcamp
+./gradlew :spring-jwt-auth:bootRun
 ```
 
 等待程序启动完成后，可以简单的通过curl工具进行API的调用：
@@ -60,7 +56,7 @@ curl http://localhost:8080/hello
 首先增加一个实体类MyUser：
 
 ``` java
-package com.example.jwtauth;
+package cn.springcamp.spring.jwt.auth;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -100,7 +96,7 @@ public class MyUser {
 然后增加一个Repository类MyUserRepository，可以读取和保存用户信息：
 
 ``` java
-package com.example.jwtauth;
+package cn.springcamp.spring.jwt.auth;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -114,7 +110,7 @@ public interface MyUserRepository extends JpaRepository<MyUser, Long> {
 下面增加一个类UserController，实现用户注册的接口：
 
 ``` java
-package com.example.jwtauth;
+package cn.springcamp.spring.jwt.auth;
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -156,7 +152,7 @@ public class UserController {
 ``` java
 @SpringBootApplication
 @RestController
-public class JwtauthApplication {
+public class Application {
 	@Bean
 	public BCryptPasswordEncoder bCryptPasswordEncoder() {
 		return new BCryptPasswordEncoder();
@@ -198,7 +194,7 @@ jwt:
 创建一个类JWTLoginFilter，核心功能是在验证用户名密码正确后，生成一个token，并将token返回给客户端：
 
 ``` java
-package com.example.jwtauth;
+package cn.springcamp.spring.jwt.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
@@ -272,7 +268,7 @@ public class JWTLoginFilter extends OncePerRequestFilter {
 创建JwtAuthenticationFilter类，我们在这个类中实现token的校验功能。
 
 ``` java
-package com.example.jwtauth;
+package cn.springcamp.spring.jwt.auth;
 
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -348,7 +344,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 在 Spring Security 6.0 中，以前常用的WebSecurityConfigurerAdapter已经被移除，antMatchers、and()链式写法也一并废弃，现在的写法是定义一个SecurityFilterChain bean，全部使用lambda DSL完成配置（antMatchers的替代方法是requestMatchers）。
 
 ``` java
-package com.example.jwtauth;
+package cn.springcamp.spring.jwt.auth;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
