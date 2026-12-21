@@ -30,7 +30,7 @@ Gradle:
 
 ``` gradle
 dependencies {
-    implementation 'co.elastic.clients:elasticsearch-java:8.19.22'
+    implementation 'co.elastic.clients:elasticsearch-java'
 }
 ```
 
@@ -43,14 +43,15 @@ Maven:
     <dependency>
       <groupId>co.elastic.clients</groupId>
       <artifactId>elasticsearch-java</artifactId>
-      <version>8.19.22</version>
     </dependency>
 
   </dependencies>
 </project>
 ```
 
-上面的依赖中没有手动指定 jackson-databind 的版本号，Jackson 由 Spring Boot 的 BOM 统一管理即可。目前 8.19.x 是 8.x 的维护版本，9.x 也已正式发布（9.x 的 transport 有变化，见下文初始化部分）。
+上面的依赖中没有指定版本号，elasticsearch-java 的版本由 Spring Boot 的 BOM 统一管理（Spring Boot 4.2 对应 9.5.x）；如果不是 Spring Boot 项目，需要自己指定版本号。9.x 客户端自身已经依赖了 Jackson，不需要再手动引入 jackson-databind，Jackson 的版本同样由 Spring Boot 的 BOM 统一管理。
+
+客户端和服务端的大版本需要对应，按 Elastic 官方的[版本对应表](https://www.elastic.co/guide/en/elasticsearch/client/java-api-client/current/index.html)，9.x 客户端对应 Elasticsearch 9.x 服务端，8.x 分支仍在维护的客户端是 8.19.x。所以服务端如果还是 8.x，请继续使用 8.x 客户端，初始化写法见下文。
 
 早期的官方文档建议在 Spring Boot 项目中手动引入 jakarta.json 这个包以解决兼容性问题（详见[官方文档](https://www.elastic.co/guide/en/elasticsearch/client/java-api-client/current/installation.html#spring-jakarta-json)）。从 Spring Boot 3.x 开始，Boot 的 BOM 已经管理了 jakarta.json-api，无需再手动引入，只有旧版本的 Boot 项目才需要这样做，示例项目中该依赖已注释掉。
 
@@ -62,13 +63,7 @@ Java API Client包含三部分：
 2. 一个JSON object mapper用于数据的序列化和反序列化
 3. 底层Transport通信
 
-``` java
-    RestClient restClient = RestClient.builder(new HttpHost("localhost", 9200)).build();
-    ElasticsearchTransport transport = new RestClientTransport(restClient, new JacksonJsonpMapper());
-    elasticsearchClient = new ElasticsearchClient(transport);
-```
-
-上面是 8.x 的写法，在 8.x 中仍然可用。在 9.x 中，底层 transport 换成了基于 Apache HttpClient 5 的 Rest5Client（对应坐标 co.elastic.clients:elasticsearch-rest5-client），初始化代码相应调整为：
+在 9.x 中，底层 transport 是基于 Apache HttpClient 5 的 Rest5Client（对应坐标 co.elastic.clients:elasticsearch-rest5-client），也是官方默认推荐的实现，初始化代码如下：
 
 ``` java
     Rest5Client rest5Client = Rest5Client.builder(new HttpHost("localhost", 9200)).build();
@@ -76,7 +71,17 @@ Java API Client包含三部分：
     elasticsearchClient = new ElasticsearchClient(transport);
 ```
 
-## 三、ElasticSearch的基本操作
+和 8.x 相比有两处变化：RestClient/RestClientTransport 换成了 Rest5Client/Rest5ClientTransport（包名 co.elastic.clients.transport.rest5_client），HttpHost 也从 org.apache.http 换成了 HttpClient 5 的 org.apache.hc.core5.http。
+
+如果服务端还是 8.x、继续使用 8.x 客户端，则沿用原来的写法：
+
+``` java
+    RestClient restClient = RestClient.builder(new HttpHost("localhost", 9200)).build();
+    ElasticsearchTransport transport = new RestClientTransport(restClient, new JacksonJsonpMapper());
+    elasticsearchClient = new ElasticsearchClient(transport);
+```
+
+## 四、ElasticSearch的基本操作
 
 1.保存数据，通过Java Client的自动序列化能力，我们可以直接把对象传递给Java Client，无需再手动处理ElasticSearch中json数据的序列化。
 
@@ -146,7 +151,8 @@ Java API Client包含三部分：
                         )
                 ));
     SearchResponse<DemoDomain> search = elasticsearchClient.search(searchRequest, DemoDomain.class);
-    elasticsearchClient.search(searchRequest, DemoDomain.class).hits().hits().forEach(record -> {
+    if (search != null) {
+        search.hits().hits().stream().filter(record -> record.source() != null).forEach(record -> {
             DeleteRequest deleteRequest = DeleteRequest.of(s -> s
                     .index(MY_INDEX)
                     .id(record.source().getId()));
@@ -155,5 +161,6 @@ Java API Client包含三部分：
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
-    });
+        });
+    }
 ```

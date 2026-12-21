@@ -32,7 +32,7 @@ Gradle:
 
 ``` gradle
 dependencies {
-    implementation 'co.elastic.clients:elasticsearch-java:8.19.22'
+    implementation 'co.elastic.clients:elasticsearch-java'
 }
 ```
 
@@ -45,14 +45,15 @@ Maven:
     <dependency>
       <groupId>co.elastic.clients</groupId>
       <artifactId>elasticsearch-java</artifactId>
-      <version>8.19.22</version>
     </dependency>
 
   </dependencies>
 </project>
 ```
 
-Note that the dependencies above do not pin a jackson-databind version; Jackson is managed by the Spring Boot BOM. The 8.19.x line is the maintenance line of 8.x, and 9.x has also been released (the transport changed in 9.x — see the initialization section below).
+No version is specified above: the version of elasticsearch-java is managed by the Spring Boot BOM (Spring Boot 4.2 maps to 9.5.x). If your project does not use Spring Boot, you have to specify the version yourself. The 9.x client already depends on Jackson, so there is no need to add jackson-databind manually, and the Jackson version is managed by the Spring Boot BOM as well.
+
+The major versions of the client and the server have to match. According to Elastic's official [compatibility table](https://www.elastic.co/guide/en/elasticsearch/client/java-api-client/current/index.html), the 9.x client goes with an Elasticsearch 9.x server, and 8.19.x is the maintained client of the 8.x branch. So if your server is still 8.x, keep using the 8.x client; see the initialization section below.
 
 The early official documentation suggested manually adding the jakarta.json package to resolve compatibility issues with Spring Boot projects (see the [official documentation](https://www.elastic.co/guide/en/elasticsearch/client/java-api-client/current/installation.html#spring-jakarta-json)). Since Spring Boot 3.x, the Boot BOM manages jakarta.json-api, so there is no need to add it manually; only older Boot versions need it, and the example project has this dependency commented out.
 
@@ -64,13 +65,7 @@ The Java API Client consists of three parts:
 2. A JSON object mapper for serializing and deserializing data
 3. The underlying transport
 
-``` java
-    RestClient restClient = RestClient.builder(new HttpHost("localhost", 9200)).build();
-    ElasticsearchTransport transport = new RestClientTransport(restClient, new JacksonJsonpMapper());
-    elasticsearchClient = new ElasticsearchClient(transport);
-```
-
-The code above is the 8.x style and remains valid on 8.x. In 9.x, the underlying transport becomes Rest5Client, which is based on Apache HttpClient 5 (artifact co.elastic.clients:elasticsearch-rest5-client), and the initialization code changes accordingly:
+In 9.x, the underlying transport is Rest5Client, which is based on Apache HttpClient 5 (artifact co.elastic.clients:elasticsearch-rest5-client) and is the default and recommended implementation. The initialization code is:
 
 ``` java
     Rest5Client rest5Client = Rest5Client.builder(new HttpHost("localhost", 9200)).build();
@@ -78,7 +73,17 @@ The code above is the 8.x style and remains valid on 8.x. In 9.x, the underlying
     elasticsearchClient = new ElasticsearchClient(transport);
 ```
 
-## 3. Basic Operations of ElasticSearch
+Two things changed compared to 8.x: RestClient/RestClientTransport are replaced by Rest5Client/Rest5ClientTransport (package co.elastic.clients.transport.rest5_client), and HttpHost moved from org.apache.http to org.apache.hc.core5.http of HttpClient 5.
+
+If your server is still 8.x and you keep the 8.x client, the original code still applies:
+
+``` java
+    RestClient restClient = RestClient.builder(new HttpHost("localhost", 9200)).build();
+    ElasticsearchTransport transport = new RestClientTransport(restClient, new JacksonJsonpMapper());
+    elasticsearchClient = new ElasticsearchClient(transport);
+```
+
+## 4. Basic Operations of ElasticSearch
 
 1. Saving data: thanks to the Java Client's automatic serialization, we can pass objects directly to the Java Client without manually handling JSON serialization for ElasticSearch.
 
@@ -148,7 +153,8 @@ The code above is the 8.x style and remains valid on 8.x. In 9.x, the underlying
                         )
                 ));
     SearchResponse<DemoDomain> search = elasticsearchClient.search(searchRequest, DemoDomain.class);
-    elasticsearchClient.search(searchRequest, DemoDomain.class).hits().hits().forEach(record -> {
+    if (search != null) {
+        search.hits().hits().stream().filter(record -> record.source() != null).forEach(record -> {
             DeleteRequest deleteRequest = DeleteRequest.of(s -> s
                     .index(MY_INDEX)
                     .id(record.source().getId()));
@@ -157,5 +163,6 @@ The code above is the 8.x style and remains valid on 8.x. In 9.x, the underlying
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
-    });
+        });
+    }
 ```
